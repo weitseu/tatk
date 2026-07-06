@@ -47,7 +47,10 @@ adx  = tatk.adx(df, period=14)                    # DataFrame: plus_di/minus_di/
 df = tatk.normalize_ohlcv(my_frame)
 ```
 
-See [`examples/quickstart.py`](examples/quickstart.py) for a plotted example.
+See [`examples/quickstart.py`](examples/quickstart.py) for a plotted example, or the
+**[illustrated guide](examples/guide/)** — a numbered notebook series that walks through
+every public function with runnable, plotted examples (offline-reproducible via the
+built-in `tatk.data.sample_ohlcv` / `sample_universe` generators).
 
 ## Does the indicator actually predict? (research harness)
 
