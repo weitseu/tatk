@@ -139,7 +139,7 @@ def ultimate_oscillator(
 
     averages = [safe_divide(bp.rolling(p).sum(), tr.rolling(p).sum()) for p in periods]
     total_weight = sum(weights)
-    weighted = sum(avg * w for avg, w in zip(averages, weights))
+    weighted = sum(avg * w for avg, w in zip(averages, weights, strict=True))
     return (100 * weighted / total_weight).rename("ultimate_oscillator")
 
 

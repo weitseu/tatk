@@ -88,7 +88,8 @@ def divergence(
     bearish = pd.Series(False, index=df.index)
 
     low_pivots = _pivot_positions(low, left, right, "low")
-    for prev, cur in zip(low_pivots, low_pivots[1:]):
+    # strict=False: pairing each pivot with its successor is deliberately ragged.
+    for prev, cur in zip(low_pivots, low_pivots[1:], strict=False):
         if np.isnan(osc[prev]) or np.isnan(osc[cur]):
             continue
         # Price lower low, oscillator higher low -> bullish divergence.
@@ -96,7 +97,7 @@ def divergence(
             bullish.iloc[cur + right] = True
 
     high_pivots = _pivot_positions(high, left, right, "high")
-    for prev, cur in zip(high_pivots, high_pivots[1:]):
+    for prev, cur in zip(high_pivots, high_pivots[1:], strict=False):
         if np.isnan(osc[prev]) or np.isnan(osc[cur]):
             continue
         # Price higher high, oscillator lower high -> bearish divergence.

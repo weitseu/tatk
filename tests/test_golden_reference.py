@@ -15,7 +15,7 @@ import pytest
 
 pta = pytest.importorskip("pandas_ta")
 
-import tatk
+import tatk  # noqa: E402  (must follow importorskip so the module skips cleanly)
 
 
 def _close_after_warmup(a, b, warmup, rtol=1e-6, atol=1e-6):

@@ -10,10 +10,8 @@ import numpy as np
 import pandas as pd
 
 from tatk.core.smoothing import ema as _ema
-from tatk.core.smoothing import safe_divide
+from tatk.core.smoothing import safe_divide, true_range, wilder_ema
 from tatk.core.smoothing import sma as _sma
-from tatk.core.smoothing import true_range
-from tatk.core.smoothing import wilder_ema
 from tatk.core.smoothing import wma as _wma
 from tatk.core.validation import as_series, require_columns, require_length
 
