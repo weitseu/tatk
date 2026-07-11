@@ -17,9 +17,10 @@ trustworthy in a research pipeline:
 - **Tested** — behavioral/bounds tests, an OBV reference cross-check, and
   optional golden-value tests pinned to `pandas-ta`. CI on Python 3.10–3.12.
 
-> This repo began as four indicator notebooks (still included under
-> [`examples/notebooks/`](examples/notebooks/) as annotated references). It is
-> being developed into an installable toolkit; see the [Roadmap](#roadmap).
+> New here? Two illustrated notebook sets:
+> **[Indicator reference](examples/indicators/)** — what each indicator *is*, why it
+> exists, and how to read it, with a chart for every one.
+> **[Guide](examples/guide/)** — a function-by-function tour of the whole API.
 
 ## Install
 
@@ -127,10 +128,13 @@ short samples, fat tails, and multiple testing.
 
 | Family | Indicators |
 |---|---|
-| **Trend** | SMA, EMA, WMA, ADX/DMI (+DI/−DI), Aroon |
-| **Momentum** | MACD, RSI, Stochastic, CCI, Williams %R, ROC, Ultimate Oscillator, MFI |
-| **Volatility** | Bollinger Bands (+bandwidth, %B), ATR |
-| **Volume** | OBV, Chaikin Money Flow, Accumulation/Distribution Line |
+| **[Trend](examples/indicators/01_trend.ipynb)** | SMA, EMA, WMA, ADX/DMI (+DI/−DI), Aroon |
+| **[Momentum](examples/indicators/02_momentum.ipynb)** | MACD, RSI, Stochastic, CCI, Williams %R, ROC, Ultimate Oscillator, MFI |
+| **[Volatility](examples/indicators/03_volatility.ipynb)** | Bollinger Bands (+bandwidth, %B), ATR |
+| **[Volume](examples/indicators/04_volume.ipynb)** | Money Flow Multiplier, OBV, Chaikin Money Flow, Accumulation/Distribution Line |
+
+Each family links to an illustrated reference notebook — definition, motivation, how to
+read it, and a chart. See [`examples/indicators/`](examples/indicators/).
 
 Every indicator takes a normalized OHLCV `DataFrame` and returns a `Series` or
 `DataFrame` aligned to the input index, with `NaN` warm-up rows.
@@ -147,7 +151,11 @@ src/tatk/
 ├── signals/       # crossovers, regime, divergence, positions, multi-timeframe, universe
 └── portfolio/     # weight construction, multi-asset backtest, PBO (CSCV)
 tests/             # point-in-time, bounds, golden-value, normalization, research, backtest, signals, portfolio
-examples/          # quickstart.py + original reference notebooks
+examples/
+├── indicators/    # illustrated indicator reference (definition, motivation, chart)
+├── guide/         # function-by-function API tour (00 overview → 06 portfolio)
+├── quickstart.py  # minimal plotted example
+└── showcase.py    # one script exercising every layer
 ```
 
 ## Development
