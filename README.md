@@ -83,7 +83,8 @@ print(result.summary())
   MultiIndex-columns quirk and casing differences are fixed once in the data
   layer instead of being worked around in every indicator.
 - **Tested.** Behavioral and bounds tests, an OBV reference cross-check, and
-  optional golden-value tests pinned to `pandas-ta`. CI runs on Python 3.10-3.12.
+  every non-trivial indicator cross-checked against an independent implementation
+  written straight from the published formula. CI runs on Python 3.10-3.12.
 
 > Two illustrated notebook sets:
 > **[Indicator reference](examples/indicators/)** shows what each indicator is, why
@@ -101,7 +102,7 @@ src/tatk/
 ├── backtest/      # vectorized engine + metrics (Sharpe/drawdown/PSR/DSR)
 ├── signals/       # crossovers, regime, divergence, positions, multi-timeframe, universe
 └── portfolio/     # weight construction, multi-asset backtest, PBO (CSCV)
-tests/             # point-in-time, bounds, golden-value, normalization, research, backtest, signals, portfolio
+tests/             # point-in-time, bounds, reference cross-checks, normalization, research, backtest, signals, portfolio
 examples/
 ├── indicators/    # illustrated indicator reference (definition, motivation, chart)
 ├── guide/         # function-by-function API tour (00 overview → 06 portfolio)

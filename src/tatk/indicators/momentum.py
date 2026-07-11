@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from tatk.core.smoothing import ema as _ema
@@ -86,12 +87,24 @@ def stochastic(df: pd.DataFrame, k_period: int = 14, d_period: int = 3) -> pd.Da
 
 
 def cci(df: pd.DataFrame, period: int = 20) -> pd.Series:
-    """Commodity Channel Index. ``>+100`` overbought, ``<-100`` oversold."""
+    """Commodity Channel Index. ``>+100`` overbought, ``<-100`` oversold.
+
+    Uses Lambert's original mean-absolute-deviation, in which every deviation in
+    the window is measured against *that window's* mean::
+
+        MAD_t = (1/n) * sum_{i in window} |TP_i - SMA_t(TP)|
+
+    This is not the same as taking a rolling mean of ``|TP - SMA|`` (which would
+    measure each point against its own trailing SMA) -- that variant disagrees
+    with the standard CCI often enough to flip the +/-100 signal.
+    """
     require_columns(df, ["high", "low", "close"])
     require_length(df, period)
     tp = (as_series(df, "high") + as_series(df, "low") + as_series(df, "close")) / 3
     sma_tp = sma(tp, period)
-    mad = (tp - sma_tp).abs().rolling(window=period).mean()
+    mad = tp.rolling(window=period).apply(
+        lambda w: np.abs(w - w.mean()).mean(), raw=True
+    )
     return safe_divide(tp - sma_tp, 0.015 * mad).rename(f"cci_{period}")
 
 

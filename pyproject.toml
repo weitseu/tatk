@@ -35,8 +35,6 @@ dev = [
     "ruff>=0.4",
     "mypy>=1.8",
 ]
-# Golden-value reference tests (optional; may be hard to install on some platforms).
-reference = ["pandas-ta>=0.3.14b"]
 
 [project.urls]
 Homepage = "https://github.com/weitseu/technical-indicators-toolkit"
