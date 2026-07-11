@@ -39,8 +39,7 @@ def normalize_ohlcv(df: pd.DataFrame, *, ticker: str | None = None) -> pd.DataFr
        ``close`` (only if a plain ``close`` is absent), etc.
 
     The returned frame keeps only recognized OHLCV columns, sorted into canonical
-    order, with a sorted ``DatetimeIndex`` where possible. This removes the need
-    for the ``.values.flatten()`` hacks that appeared in the original notebooks.
+    order, with a sorted ``DatetimeIndex`` where possible.
     """
     out = df.copy()
 

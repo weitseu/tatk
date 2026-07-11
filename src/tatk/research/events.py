@@ -42,7 +42,7 @@ def event_study(
     ``n``            number of events with a defined forward return
     ``mean``         mean event forward return
     ``sem``          standard error of the mean
-    ``ci_low/high``  ``mean ± z * sem``
+    ``ci_low/high``  confidence interval ``mean ± z * sem``
     ``hit_rate``     fraction of events with positive forward return
     ``baseline``     unconditional mean forward return (all bars)
     ``excess``       ``mean - baseline`` (edge over always-in)
