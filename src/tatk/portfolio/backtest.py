@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from tatk.backtest import metrics as _metrics
+from tatk.core.validation import check_nonnegative, check_period
 
 __all__ = ["PortfolioResult", "run_portfolio_backtest"]
 
@@ -69,7 +70,9 @@ def run_portfolio_backtest(
         bar. Any exposure convention is accepted (long-only, dollar-neutral, …).
     prices : pd.DataFrame, optional
         Wide close prices (dates x tickers); asset returns are derived from these
-        if ``returns`` is not supplied.
+        if ``returns`` is not supplied. Each column's return is taken over its own
+        trading days, so on a union calendar (crypto trades on weekends, equities
+        do not) an equity's Monday return is measured from Friday's close.
     returns : pd.DataFrame, optional
         Precomputed per-asset simple returns. Takes precedence over ``prices``.
     cost, slippage : float
@@ -77,10 +80,12 @@ def run_portfolio_backtest(
     lag : int
         Bars to delay weight application (>=1 to avoid look-ahead).
     """
+    lag = check_period(lag, "lag", minimum=0)
+    cost_rate = check_nonnegative(cost, "cost") + check_nonnegative(slippage, "slippage")
     if returns is None:
         if prices is None:
             raise ValueError("Provide either `returns` or `prices`.")
-        returns = prices.pct_change()
+        returns = prices.apply(lambda col: col.dropna().pct_change().reindex(col.index))
 
     # Align to the common asset set and date grid.
     assets = returns.columns.intersection(weights.columns)
@@ -94,7 +99,7 @@ def run_portfolio_backtest(
     gross = contributions.sum(axis=1)
 
     turnover = (held - held.shift(1).fillna(0.0)).abs().sum(axis=1)
-    costs = turnover * (float(cost) + float(slippage))
+    costs = turnover * cost_rate
     net = (gross - costs).fillna(0.0)
     equity = (1.0 + net).cumprod()
 

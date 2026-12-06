@@ -24,7 +24,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from tatk.backtest import metrics as _metrics
-from tatk.core.validation import as_series
+from tatk.core.validation import as_series, check_nonnegative, check_period
 
 __all__ = ["BacktestResult", "run_backtest"]
 
@@ -93,7 +93,8 @@ def run_backtest(
         Target exposure per bar, decided with information available at that bar.
     df : pd.DataFrame, optional
         Normalized OHLCV; used to derive asset returns from ``column`` if
-        ``returns`` is not given.
+        ``returns`` is not given. A bar with a missing close earns nothing; the
+        next bar's return is measured from the last known close.
     returns : pd.Series, optional
         Pre-computed asset (simple) returns. Takes precedence over ``df``.
     cost, slippage : float
@@ -104,14 +105,23 @@ def run_backtest(
         Bars to delay position application (>=1 to avoid look-ahead). ``lag=0``
         is allowed only for diagnostics and *does* look ahead -- don't ship it.
 
+    If equity reaches 0 (a leveraged or short position losing 100% or more), the
+    account is closed: that bar's net return is set to -100%, and every later bar
+    holds no position and returns 0.
+
     Returns
     -------
     BacktestResult
     """
+    lag = check_period(lag, "lag", minimum=0)
+    cost_rate = check_nonnegative(cost, "cost") + check_nonnegative(slippage, "slippage")
     if returns is None:
         if df is None:
             raise ValueError("Provide either `returns` or `df`.")
-        asset_ret = as_series(df, column).pct_change()
+        price = as_series(df, column)
+        # Measured from the last known close, so a missing bar does not erase
+        # the move across it.
+        asset_ret = price.dropna().pct_change().reindex(price.index)
     else:
         asset_ret = returns.astype("float64")
 
@@ -121,12 +131,20 @@ def run_backtest(
     prev_held = held.shift(1).fillna(0.0)
     turnover = (held - prev_held).abs()
 
-    cost_rate = float(cost) + float(slippage)
     costs = turnover * cost_rate
 
     gross = (held * asset_ret).fillna(0.0)
     net = (gross - costs).fillna(0.0)
     equity = (1.0 + net).cumprod()
+
+    bust = (equity <= 0).to_numpy()
+    if bust.any():
+        first = int(bust.argmax())
+        after = net.index[first + 1 :]
+        net.iloc[first] = -1.0
+        for series in (net, gross, costs, held, turnover):
+            series.loc[after] = 0.0
+        equity = (1.0 + net).cumprod()
 
     return BacktestResult(
         returns=net.rename("strategy_returns"),

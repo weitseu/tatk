@@ -13,6 +13,11 @@ import pandas as pd
 __all__ = ["positions_from_signals"]
 
 
+def _as_bool(signal: pd.Series, index: pd.Index) -> pd.Series:
+    """Align to ``index``; a missing or unknown value is "no event"."""
+    return signal.reindex(index).astype("boolean").fillna(False).astype(bool)
+
+
 def positions_from_signals(
     entries: pd.Series,
     exits: pd.Series,
@@ -28,18 +33,19 @@ def positions_from_signals(
     The result is point-in-time (only forward-fills past events) and is intended
     to be passed straight to ``backtest.run_backtest``, which applies the trading
     lag. Returns a float Series in ``{-1, 0, +1}`` aligned to ``entries.index``.
+    A missing value (``NaN``/``NA``) in any input is treated as no event.
     """
     idx = entries.index
-    entries = entries.astype(bool)
-    exits = exits.reindex(idx, fill_value=False).astype(bool)
+    entries = _as_bool(entries, idx)
+    exits = _as_bool(exits, idx)
 
     pos = pd.Series(np.nan, index=idx, dtype="float64")
     # Order matters: later assignments win on the same bar.
     if short_exits is not None:
-        pos[short_exits.reindex(idx, fill_value=False).astype(bool)] = 0.0
+        pos[_as_bool(short_exits, idx)] = 0.0
     pos[exits] = 0.0
     if short_entries is not None:
-        pos[short_entries.reindex(idx, fill_value=False).astype(bool)] = -1.0
+        pos[_as_bool(short_entries, idx)] = -1.0
     pos[entries] = 1.0
 
     return pos.ffill().fillna(0.0).rename("position")

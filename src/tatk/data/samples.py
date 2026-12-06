@@ -62,8 +62,7 @@ def sample_ohlcv(
     """A single deterministic OHLCV series (~3 years of business days by default).
 
     The path switches between trending and ranging regimes with time-varying
-    volatility, so indicators, crossovers and divergences all have something to
-    react to.
+    volatility, so indicators and crossovers have something to react to.
     """
     rng = np.random.default_rng(seed)
     idx = pd.date_range(start, periods=n, freq=freq)
