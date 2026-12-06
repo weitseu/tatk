@@ -10,7 +10,7 @@ bands, and leakage-aware cross-validation.
 >>> df = tatk.data.load_yfinance("NVDA", start="2020-01-01")
 >>> rsi = tatk.rsi(df, 14)
 >>> research.ic_decay(rsi, df, horizons=(1, 5, 10))          # IC by horizon
->>> research.event_study(rsi < 30, df, horizons=(1, 5, 10))  # oversold response
+>>> research.event_study((rsi < 30).where(rsi.notna()), df, min_spacing=20)  # base rates
 """
 
 from __future__ import annotations

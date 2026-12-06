@@ -96,14 +96,17 @@ def test_event_study_detects_constructed_edge():
     steps[signal.shift(1, fill_value=False).to_numpy()] += 0.02  # bump AFTER event
     close = 100 * np.exp(np.cumsum(steps))
     df = pd.DataFrame({"close": close})
-    es = research.event_study(signal, df, horizons=(1, 3))
+    es = research.event_study(signal, df, horizons=(1, 3), method="log")
     assert es.loc[1, "mean"] > es.loc[1, "baseline"]  # positive excess
     assert es.loc[1, "t_stat"] > 2  # statistically meaningful
 
 
-def test_event_study_requires_events(ohlcv):
-    with pytest.raises(ValueError):
-        research.event_study(pd.Series(False, index=ohlcv.index), ohlcv)
+def test_event_study_no_events_gives_empty_rows(ohlcv):
+    es = research.event_study(pd.Series(False, index=ohlcv.index), ohlcv, horizons=(1, 5))
+    assert list(es.index) == [1, 5]
+    assert (es["n"] == 0).all()
+    assert es["mean"].isna().all() and es["p50"].isna().all()
+    assert es["baseline"].notna().all()  # the baseline still exists
 
 
 # --------------------------------------------------------------------------- #
@@ -125,15 +128,28 @@ def test_walk_forward_gap_respected():
 
 
 def test_purged_kfold_no_label_leakage():
-    n, horizon = 100, 5
-    for train, test in research.purged_kfold(n, n_splits=5, embargo=2, label_horizon=horizon):
+    n, horizon, embargo = 100, 5, 2
+    for train, test in research.purged_kfold(
+        n, n_splits=5, embargo=embargo, label_horizon=horizon
+    ):
         assert not set(train) & set(test)
-        # No training label window [i, i+horizon] may overlap the test block.
-        t_lo, t_hi = test.min(), test.max()
+        # No training label window [i, i+h] may intersect any test label window
+        # [j, j+h], on either side of the fold.
+        test_windows = [(j, j + horizon) for j in test]
         for i in train:
-            assert not (i <= t_hi and i + horizon >= t_lo and i < t_lo) or (i > t_hi)
-        # Embargo: nothing in (t_hi, t_hi+2].
-        assert not any(t_hi < i <= t_hi + 2 for i in train)
+            for lo, hi in test_windows:
+                assert i + horizon < lo or i > hi, (i, lo, hi)
+        # Embargo: nothing in the `embargo` bars after the purge zone.
+        t_hi = test.max()
+        assert not any(t_hi < i <= t_hi + horizon + embargo for i in train)
+
+
+def test_purged_kfold_exact_exclusion_zone():
+    folds = list(research.purged_kfold(100, n_splits=5, embargo=2, label_horizon=3))
+    train, test = folds[1]
+    assert (test.min(), test.max()) == (20, 39)
+    excluded = sorted(set(range(100)) - set(train.tolist()))
+    assert excluded == list(range(17, 45))  # [20 - 3, 40 + 3 + 2)
 
 
 def test_purged_kfold_covers_all_test_indices():

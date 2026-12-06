@@ -145,3 +145,15 @@ def test_pbo_requires_even_splits():
     m = pd.DataFrame(np.zeros((100, 3)))
     with pytest.raises(ValueError):
         portfolio.probability_of_backtest_overfitting(m, n_splits=7)
+
+
+def test_union_calendar_keeps_monday_equity_return():
+    # Crypto trades on the weekend, the equity does not. The equity's Monday
+    # return must be measured from Friday, not lost to the weekend gap.
+    idx = pd.date_range("2024-01-05", "2024-01-08", freq="D")  # Fri, Sat, Sun, Mon
+    prices = pd.DataFrame(
+        {"spy": [100.0, np.nan, np.nan, 110.0], "btc": [50.0, 51.0, 52.0, 53.0]}, index=idx
+    )
+    weights = pd.DataFrame({"spy": 1.0, "btc": 0.0}, index=idx)
+    res = portfolio.run_portfolio_backtest(weights, prices)
+    assert res.returns.loc["2024-01-08"] == pytest.approx(0.10)

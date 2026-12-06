@@ -1,8 +1,9 @@
 """tatk -- Technical Analysis ToolKit.
 
-A correctness-first library of technical indicators for quantitative research,
-backtesting and trading. Indicators are point-in-time (no look-ahead), Wilder-
-correct where it matters (RSI/ATR/ADX), and decoupled from any data source.
+Technical indicators and simple research tools for studying market behavior.
+A personal research library, not a trading system. Indicators use data up to
+each bar only, follow Wilder's definitions for RSI/ATR/ADX, and accept any data
+source once it is normalized.
 
 Quick start
 -----------
@@ -13,7 +14,7 @@ Quick start
 
 If you already have a DataFrame, normalize it first::
 
->>> df = tatk.normalize_ohlcv(my_frame)   # handles casing & yfinance MultiIndex
+>>> df = tatk.normalize_ohlcv(my_frame, ticker="NVDA")  # casing, MultiIndex, tz
 """
 
 from __future__ import annotations
@@ -28,11 +29,13 @@ from tatk.indicators import (
     bollinger_bands,
     cci,
     cmf,
+    drawdown,
     ema,
     macd,
     mfi,
     money_flow_multiplier,
     obv,
+    realized_volatility,
     roc,
     rsi,
     sma,
@@ -42,7 +45,7 @@ from tatk.indicators import (
     wma,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
@@ -68,6 +71,8 @@ __all__ = [
     "mfi",
     "bollinger_bands",
     "atr",
+    "realized_volatility",
+    "drawdown",
     "obv",
     "cmf",
     "ad_line",

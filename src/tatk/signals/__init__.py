@@ -1,8 +1,7 @@
 """Signal layer: turn indicators into tradable signals and positions.
 
-Crossovers, threshold/regime masks, boolean combinators, price/oscillator
-divergence (confirmed, no look-ahead), entry/exit -> position conversion, plus
-multi-timeframe and multi-asset helpers.
+Crossovers, threshold/regime masks, boolean combinators, entry/exit -> position
+conversion, plus multi-timeframe and multi-asset helpers.
 
 >>> import tatk
 >>> from tatk import signals
@@ -22,7 +21,6 @@ from tatk.signals.crossovers import (
     crossover_signal,
     crossunder,
 )
-from tatk.signals.divergence import divergence, pivots
 from tatk.signals.state import positions_from_signals
 from tatk.signals.threshold import (
     above,
@@ -53,9 +51,6 @@ __all__ = [
     "regime",
     "all_of",
     "any_of",
-    # divergence
-    "divergence",
-    "pivots",
     # state
     "positions_from_signals",
     # multi-timeframe / universe

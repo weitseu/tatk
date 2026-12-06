@@ -52,6 +52,8 @@ def all_indicators():
         "mfi": tatk.mfi,
         "bollinger_bands": tatk.bollinger_bands,
         "atr": tatk.atr,
+        "realized_volatility": tatk.realized_volatility,
+        "drawdown": tatk.drawdown,
         "obv": tatk.obv,
         "cmf": tatk.cmf,
         "ad_line": tatk.ad_line,

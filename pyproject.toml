@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tatk"
-version = "0.1.0"
-description = "Technical Analysis ToolKit — correct, tested, point-in-time indicators for quantitative research and trading."
+version = "0.2.0"
+description = "Technical indicators and simple research tools for studying market behavior."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "weitseu" }]
-keywords = ["technical-analysis", "indicators", "quant", "trading", "finance", "backtesting"]
+keywords = ["technical-analysis", "indicators", "finance", "market-data", "event-study"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Financial and Insurance Industry",
@@ -18,6 +18,8 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business :: Financial :: Investment",
 ]
 dependencies = [
@@ -37,8 +39,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/weitseu/technical-indicators-toolkit"
-Repository = "https://github.com/weitseu/technical-indicators-toolkit"
+Homepage = "https://github.com/weitseu/tatk"
+Repository = "https://github.com/weitseu/tatk"
 
 [tool.setuptools.packages.find]
 where = ["src"]
