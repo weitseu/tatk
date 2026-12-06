@@ -1,99 +1,116 @@
 """Trend indicators: moving averages, ADX/DMI, Aroon.
 
-All functions take a normalized OHLCV frame (lower-case columns) and return a
-Series or DataFrame aligned to the input index. Warm-up rows are ``NaN``.
+All functions take a normalized OHLCV frame (lower-case columns), or a Series read
+as the close, and return a Series or DataFrame on the input index. Rows without
+enough history are ``NaN``; a short input never raises.
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
 
 from tatk.core.smoothing import ema as _ema
 from tatk.core.smoothing import safe_divide, true_range, wilder_ema
 from tatk.core.smoothing import sma as _sma
 from tatk.core.smoothing import wma as _wma
-from tatk.core.validation import as_series, require_columns, require_length
+from tatk.core.validation import Frame, as_frame, as_series, check_period, require_columns
 
 __all__ = ["sma", "ema", "wma", "adx", "aroon"]
 
 
-def sma(df: pd.DataFrame, period: int = 20, column: str = "close") -> pd.Series:
+def sma(df: Frame, period: int = 20, column: str = "close") -> pd.Series:
     """Simple Moving Average.
 
     Interpretation: price above the SMA suggests an uptrend; below, a downtrend.
     """
-    require_length(df, period)
     return _sma(as_series(df, column), period).rename(f"sma_{period}")
 
 
-def ema(df: pd.DataFrame, period: int = 12, column: str = "close") -> pd.Series:
+def ema(df: Frame, period: int = 12, column: str = "close") -> pd.Series:
     """Exponential Moving Average, ``alpha = 2 / (period + 1)`` (recursive).
 
-    More responsive than the SMA; the building block of MACD.
+    Seeded on the first value; the first ``period - 1`` rows are ``NaN``.
     """
-    require_length(df, period)
     return _ema(as_series(df, column), period).rename(f"ema_{period}")
 
 
-def wma(df: pd.DataFrame, period: int = 20, column: str = "close") -> pd.Series:
+def wma(df: Frame, period: int = 20, column: str = "close") -> pd.Series:
     """Linearly Weighted Moving Average (recent bars weighted most)."""
-    require_length(df, period)
     return _wma(as_series(df, column), period).rename(f"wma_{period}")
 
 
-def adx(df: pd.DataFrame, period: int = 14) -> pd.DataFrame:
+def adx(df: Frame, period: int = 14) -> pd.DataFrame:
     """Average Directional Index and Directional Movement (+DI / -DI).
 
-    Uses **Wilder's smoothing** (``alpha = 1 / period``), matching the original
-    DMI definition and standard platforms -- unlike a plain ``span`` EMA.
+    Wilder's definition (1978): directional movement and true range start on the
+    second bar, where a prior bar exists; each is smoothed with Wilder's RMA,
+    seeded with the average of its first ``period`` values. +DI and -DI are first
+    available on row ``period``; ADX, a Wilder average of DX, on row
+    ``2 * period - 1``. DX is 0 when both DI are 0 (no directional movement).
 
     Returns columns ``plus_di``, ``minus_di``, ``adx``. ``adx > 25`` typically
     indicates a strong trend; the sign of ``plus_di - minus_di`` gives direction.
     """
-    require_columns(df, ["high", "low", "close"])
-    require_length(df, period * 2)
+    period = check_period(period)
+    frame = as_frame(df)
+    require_columns(frame, ["high", "low", "close"])
 
-    high = as_series(df, "high")
-    low = as_series(df, "low")
-    close = as_series(df, "close")
+    high = as_series(frame, "high")
+    low = as_series(frame, "low")
+    close = as_series(frame, "close")
 
     up_move = high.diff()
     down_move = -low.diff()
-    plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0)
-    minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0.0)
+    known = up_move.notna() & down_move.notna()
+    plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0).where(known)
+    minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0.0).where(known)
 
-    atr = wilder_ema(true_range(high, low, close), period)
+    # True range over the same rows as directional movement (a prior bar exists).
+    tr = true_range(high, low, close).where(close.shift(1).notna())
+    atr = wilder_ema(tr, period)
     plus_di = 100 * safe_divide(wilder_ema(plus_dm, period), atr)
     minus_di = 100 * safe_divide(wilder_ema(minus_dm, period), atr)
 
-    di_sum = (plus_di + minus_di).replace(0, np.nan)
-    dx = 100 * (plus_di - minus_di).abs() / di_sum
-    adx_line = wilder_ema(dx.fillna(0.0), period)
+    di_sum = plus_di + minus_di
+    dx = 100 * safe_divide((plus_di - minus_di).abs(), di_sum, fill=0.0)
+    adx_line = wilder_ema(dx, period)
 
     return pd.DataFrame(
-        {"plus_di": plus_di, "minus_di": minus_di, "adx": adx_line}, index=df.index
+        {"plus_di": plus_di, "minus_di": minus_di, "adx": adx_line}, index=frame.index
     )
 
 
-def aroon(df: pd.DataFrame, period: int = 14) -> pd.DataFrame:
-    """Aroon Up / Down: how recently the period high / low occurred.
+def _bars_since_extreme(values: np.ndarray, window: int, kind: str) -> np.ndarray:
+    """Bars since the most recent max (or min) within each trailing window."""
+    out = np.full(len(values), np.nan)
+    if len(values) < window:
+        return out
+    windows = sliding_window_view(values, window)[:, ::-1]  # newest first
+    pick = np.argmax if kind == "max" else np.argmin
+    with np.errstate(invalid="ignore"):
+        since = pick(windows, axis=1).astype("float64")
+    since[np.isnan(windows).any(axis=1)] = np.nan
+    out[window - 1 :] = since
+    return out
 
-    Returns columns ``aroon_up`` and ``aroon_down`` in [0, 100]. A window of
-    ``period + 1`` bars is used so that "0 bars since the extreme" maps to 100.
+
+def aroon(df: Frame, period: int = 14) -> pd.DataFrame:
+    """Aroon Up / Down: how recently the period high / low occurred (Chande, 1995).
+
+    Returns columns ``aroon_up`` and ``aroon_down`` in [0, 100]. The window holds
+    ``period + 1`` bars, so an extreme on the current bar gives 100 and one
+    ``period`` bars ago gives 0. When the extreme is tied, the most recent bar
+    counts: a retest of the high is a new high.
     """
-    require_columns(df, ["high", "low"])
-    require_length(df, period + 1)
-
-    high = as_series(df, "high")
-    low = as_series(df, "low")
+    period = check_period(period)
+    frame = as_frame(df)
+    require_columns(frame, ["high", "low"])
+    high = as_series(frame, "high").to_numpy()
+    low = as_series(frame, "low").to_numpy()
     window = period + 1
 
-    # argmax/argmin give the offset of the extreme within the window; converting
-    # to "bars since extreme" and scaling yields the Aroon convention.
-    aroon_up = high.rolling(window).apply(lambda v: 100 * (v.argmax()) / period, raw=True)
-    aroon_down = low.rolling(window).apply(lambda v: 100 * (v.argmin()) / period, raw=True)
-
-    return pd.DataFrame(
-        {"aroon_up": aroon_up, "aroon_down": aroon_down}, index=df.index
-    )
+    up = 100.0 * (period - _bars_since_extreme(high, window, "max")) / period
+    down = 100.0 * (period - _bars_since_extreme(low, window, "min")) / period
+    return pd.DataFrame({"aroon_up": up, "aroon_down": down}, index=frame.index)

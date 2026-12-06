@@ -2,7 +2,8 @@
 
 Every indicator consumes a normalized OHLCV frame (lower-case columns; see
 :func:`tatk.core.normalize_ohlcv`) and returns a Series or DataFrame aligned to
-the input index, with ``NaN`` warm-up rows.
+the input index, with ``NaN`` warm-up rows. A short input gives ``NaN`` rows; it
+never raises. A Series is read as the close.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from tatk.indicators.momentum import (
     williams_r,
 )
 from tatk.indicators.trend import adx, aroon, ema, sma, wma
-from tatk.indicators.volatility import atr, bollinger_bands
+from tatk.indicators.volatility import atr, bollinger_bands, drawdown, realized_volatility
 from tatk.indicators.volume import ad_line, cmf, money_flow_multiplier, obv
 
 __all__ = [
@@ -40,6 +41,8 @@ __all__ = [
     # volatility
     "bollinger_bands",
     "atr",
+    "realized_volatility",
+    "drawdown",
     # volume
     "obv",
     "cmf",
