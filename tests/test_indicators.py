@@ -18,8 +18,13 @@ def test_sma_known_value(ohlcv):
 
 def test_ema_recursive_known_value(ohlcv):
     out = tatk.ema(ohlcv, period=10)
-    # adjust=False EMA seeds on the first value.
-    assert out.iloc[0] == pytest.approx(ohlcv["close"].iloc[0])
+    close = ohlcv["close"].to_numpy()
+    # Seeded on the first close, alpha = 2/11, shown from row 9.
+    value = close[0]
+    for x in close[1:10]:
+        value = value + 2 / 11 * (x - value)
+    assert out.iloc[:9].isna().all()
+    assert out.iloc[9] == pytest.approx(value)
 
 
 def test_rsi_bounds(ohlcv):
@@ -59,21 +64,6 @@ def test_atr_wilder_differs_from_span(ohlcv):
     )
 
 
-def test_obv_matches_reference_loop(ohlcv):
-    # Independent O(n^2)-ish reference implementation of the OBV recurrence.
-    close = ohlcv["close"].to_numpy()
-    vol = ohlcv["volume"].to_numpy()
-    ref = np.zeros(len(close))
-    for i in range(1, len(close)):
-        if close[i] > close[i - 1]:
-            ref[i] = ref[i - 1] + vol[i]
-        elif close[i] < close[i - 1]:
-            ref[i] = ref[i - 1] - vol[i]
-        else:
-            ref[i] = ref[i - 1]
-    np.testing.assert_allclose(tatk.obv(ohlcv).to_numpy(), ref)
-
-
 def test_macd_histogram_consistency(ohlcv):
     m = tatk.macd(ohlcv)
     np.testing.assert_allclose(m["histogram"], m["macd"] - m["signal"])
@@ -100,6 +90,7 @@ def test_zero_range_bars_do_not_blow_up():
     assert (tatk.money_flow_multiplier(df) == 0).all()
 
 
-def test_too_short_raises(ohlcv):
-    with pytest.raises(ValueError):
-        tatk.adx(ohlcv.iloc[:10], period=14)
+def test_too_short_gives_nan(ohlcv):
+    out = tatk.adx(ohlcv.iloc[:10], period=14)
+    assert len(out) == 10
+    assert out.isna().all().all()

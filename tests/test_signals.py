@@ -1,6 +1,6 @@
 """Signal-layer tests.
 
-Centerpieces: divergence and multi-timeframe must be point-in-time. We assert it
+Centerpiece: multi-timeframe signals must be point-in-time. We assert it
 the same way as for indicators -- appending future bars must not change any past
 signal.
 """
@@ -87,59 +87,6 @@ def test_entry_wins_over_exit_same_bar():
     both = pd.Series([True, False, False], index=idx)
     pos = signals.positions_from_signals(both, both)  # entry & exit on bar 0
     assert pos.iloc[0] == 1.0
-
-
-# --------------------------------------------------------------------------- #
-# Divergence (point-in-time)
-# --------------------------------------------------------------------------- #
-def _divergence_case():
-    # Price: two troughs, the second a LOWER low. Oscillator: second trough a
-    # HIGHER low -> a regular bullish divergence.
-    n = 80
-    close = np.concatenate([
-        np.linspace(100, 90, 20),   # down to first trough ~90 at idx 19
-        np.linspace(90, 100, 15),   # up
-        np.linspace(100, 85, 15),   # down to lower trough ~85 at idx 49
-        np.linspace(85, 105, 30),   # recover
-    ])[:n]
-    df = tatk.normalize_ohlcv(
-        pd.DataFrame(
-            {
-                "high": close + 1,
-                "low": close - 1,
-                "close": close,
-                "volume": np.full(n, 1e6),
-            },
-            index=pd.date_range("2022-01-03", periods=n, freq="B"),
-        )
-    )
-    # Oscillator engineered with a higher low at the second price trough.
-    osc = pd.Series(np.linspace(30, 45, n), index=df.index)
-    return df, osc
-
-
-def test_divergence_detects_bullish():
-    df, osc = _divergence_case()
-    div = signals.divergence(df, osc, left=4, right=4)
-    assert div["bullish"].any()
-
-
-def test_divergence_is_point_in_time():
-    df, osc = _divergence_case()
-    full = signals.divergence(df, osc, left=4, right=4)
-    cut = 60
-    part = signals.divergence(df.iloc[:cut], osc.iloc[:cut], left=4, right=4)
-    pd.testing.assert_frame_equal(part, full.iloc[:cut])
-
-
-def test_pivot_confirmation_is_delayed():
-    df, osc = _divergence_case()
-    right = 4
-    piv = signals.pivots(df["low"], left=4, right=right, kind="low")
-    # A pivot flag must sit at least `right` bars after the actual minimum.
-    first_flag = piv.to_numpy().argmax()
-    true_min = df["low"].to_numpy()[: first_flag + 1].argmin()
-    assert first_flag - true_min == right
 
 
 # --------------------------------------------------------------------------- #

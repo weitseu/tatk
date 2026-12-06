@@ -2,7 +2,9 @@
 
 The defining property that makes an indicator safe for backtesting: the value at
 bar *t* must depend only on bars <= t. Equivalently, appending future bars must
-never change any already-computed value. We assert that for every indicator.
+never change any already-computed value. We assert that for every indicator,
+including on prefixes shorter than the warm-up, where the result must be all
+``NaN`` rather than an error or a value that later changes.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ import pandas as pd
 import pytest
 
 
-@pytest.mark.parametrize("split", [100, 180, 250])
+@pytest.mark.parametrize("split", [1, 2, 15, 29, 60, 100, 180, 250])
 def test_no_lookahead(all_indicators, ohlcv, split):
     prefix = ohlcv.iloc[:split]
     for name, fn in all_indicators.items():
