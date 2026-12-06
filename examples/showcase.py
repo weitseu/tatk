@@ -125,8 +125,10 @@ def main() -> None:
     print("\nIC decay (Spearman IC vs forward return, by horizon):")
     print(research.ic_decay(rsi, df, horizons=(1, 3, 5, 10, 20)).round(4).to_string())
 
-    print("\nEvent study -- forward returns after RSI < 30 (oversold):")
-    print(research.event_study(rsi < 30, df, horizons=(1, 5, 10)).round(5).to_string())
+    print("\nEvent study -- forward returns after RSI first drops below 30 (oversold):")
+    oversold = (rsi < 30).where(rsi.notna())  # warm-up bars stay out of the baseline
+    es = research.event_study(oversold, df, horizons=(1, 5, 10, 20), min_spacing=20)
+    print(es.round(4).T.to_string())
 
     print("\nQuantile forward (5-bar) returns by RSI bucket (monotonicity check):")
     qr = research.quantile_returns(rsi, df, horizon=5, q=5)
@@ -139,7 +141,7 @@ def main() -> None:
           f"rolling-IC mean={ric.mean():.4f}")
 
     print("\nLeakage-aware CV split sizes (walk-forward & purged K-fold):")
-    wf = list(research.walk_forward_splits(len(df), train_size=252, test_size=63))
+    wf = list(research.walk_forward_splits(len(df), train_size=252, test_size=63, gap=5))
     pk = list(research.purged_kfold(len(df), n_splits=5, embargo=5, label_horizon=5))
     print(f"  walk_forward_splits -> {len(wf)} folds, e.g. train={len(wf[0][0])} test={len(wf[0][1])}")
     print(f"  purged_kfold        -> {len(pk)} folds, e.g. train={len(pk[0][0])} test={len(pk[0][1])}")
@@ -159,10 +161,6 @@ def main() -> None:
 
     pos_plain = signals.positions_from_signals(entries, exits)
     pos_filt = signals.positions_from_signals(entries_filt, exits)
-
-    div = signals.divergence(df, rsi, left=5, right=5)
-    print(f"RSI divergences (confirmed): bullish={int(div['bullish'].sum())}, "
-          f"bearish={int(div['bearish'].sum())}")
 
     # ------------------------------------------------------------ BACKTEST ---
     hdr("5. BACKTEST  (tatk.backtest) -- honest P&L with costs, no look-ahead")

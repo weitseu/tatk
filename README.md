@@ -1,111 +1,121 @@
-# tatk: Technical Analysis ToolKit
+# tatk
 
-A **correctness-first** technical-analysis library for quantitative research,
-backtesting and systematic trading. Charting apps like TradingView already draw
-these indicators. What they don't tell you is whether an indicator predicts
-anything, what it earns after costs, or whether a good-looking backtest was just
-the luckiest of a hundred tries. This repository covers that path, from raw bars
-to a strategy you have actually checked.
+A small Python library of technical indicators, plus a few tools for asking what
+an indicator reading has meant in the past.
 
-## The pipeline
+It is a personal research tool. I use it to monitor markets and to learn how
+they behave, not to trade. It is not a trading system, and nothing here is
+investment advice.
 
-Each layer is a small step that takes the output of the one before it. It is all
-plain pandas: bars are a `DataFrame`, indicators and signals are a `Series`. So
-you can print, plot, or replace any stage with your own code.
+## What it does
 
+- **Computes indicators.** 21 of them: moving averages, RSI, MACD, ADX,
+  Bollinger Bands, ATR, realized volatility, drawdown, volume flows. Each takes
+  a pandas `DataFrame` of daily bars, or just a `Series` of closes, and returns a
+  `Series` on the same dates.
+- **Looks back at what followed.** `research.event_study` takes a condition
+  ("RSI fell below 30") and reports what happened over the next *h* days in
+  earlier cases: how often, the median move, the 10th-90th percentile range, and
+  how that compares with an ordinary day.
+- **Runs simple checks.** Information coefficients, leakage-aware
+  cross-validation splits, a basic vectorized backtest, and a few statistics
+  (Sharpe, drawdown, Probabilistic and Deflated Sharpe) for testing an idea
+  before trusting it.
+
+## Install
+
+```bash
+pip install "tatk[data] @ git+https://github.com/weitseu/tatk@v0.2.0"
 ```
-        data  ──▶  indicators  ──▶  signals  ──▶  backtest  ──▶  portfolio
-   normalized      Series on        entries/      returns,        weights across
-   OHLCV frame     the frame        exits →       equity,         a universe,
-                                    positions     drawdown        overfitting test
-                        │               │
-                        └──▶ research ◀┘
-                              does this actually predict anything?
-```
 
-1. **`data`** loads bars from yfinance, a CSV, or a synthetic generator, and
-   normalizes them into one OHLCV frame with lowercase columns and a sorted
-   `DatetimeIndex`. Provider quirks are handled here, once, so the rest of the
-   toolkit never has to know where the bars came from.
-2. **`indicators`** holds 19 trend, momentum, volatility and volume indicators.
-   Each one takes the normalized frame and returns a `Series` on the same index:
-   `rsi(df, 14)`, `macd(df)`, `bollinger_bands(df, 20)`.
-3. **`signals`** turns indicator values into decisions: crossovers, threshold and
-   regime masks, boolean combinators, confirmed divergence, plus multi-timeframe
-   and multi-asset helpers. `positions_from_signals(entries, exits)` carries
-   entry and exit events forward into a stepwise position.
-4. **`research`** answers whether the signal is worth trading at all. Attach
-   forward-return labels, measure the Information Coefficient and how it decays
-   across horizons, run event studies with confidence bands, and split data with
-   purged cross-validation that avoids leakage.
-5. **`backtest`** is a vectorized engine that charges costs. Positions are
-   shifted by `lag=1` inside the engine, so a signal computed on bar *t* is
-   traded at *t+1* and cannot act on its own information. Costs and slippage are
-   charged on turnover. Metrics go beyond Sharpe to drawdown, Calmar, and the
-   Probabilistic and Deflated Sharpe ratios, which discount for multiple testing.
-6. **`portfolio`** takes a single-asset strategy to a whole universe: score every
-   ticker, build weights (equal, top-N, inverse-vol, or long-short by quantile),
-   backtest the weight matrix, then run PBO (CSCV) to estimate the chance your
-   best configuration was picked by overfitting.
+The `data` extra adds `yfinance`. Requires Python 3.10+, numpy and pandas.
 
-`core/` sits underneath all of it and holds the pieces the layers share: Wilder
-EMA, true range, safe divide, and frame validation.
+**Versions.** While the version is 0.x, a minor release (0.2 to 0.3) may change
+the API or the numbers; patch releases (0.2.0 to 0.2.1) do not. Pin with
+`~=0.2.0` in another project, and read [CHANGELOG.md](CHANGELOG.md) before
+upgrading.
 
-### End to end
+## Example
 
 ```python
 import tatk
-from tatk import research, signals, backtest
+from tatk import research
 
-df = tatk.data.load_yfinance("SPY", start="2015-01-01")   # 1. normalized OHLCV
-fast, slow = tatk.ema(df, 20), tatk.ema(df, 50)           # 2. indicators
+df = tatk.data.load_yfinance("SPY", start="2000-01-01")
 
-research.ic_decay(tatk.rsi(df, 14), df, horizons=(1, 5, 10))   # 4. any signal?
+rsi = tatk.rsi(df, 14)
+vol = tatk.realized_volatility(df, 20)       # annualized, 0.20 = 20%
+dd = tatk.drawdown(df, window=252)           # distance below the 1-year high
 
-positions = signals.positions_from_signals(                # 3. entries/exits to position
-    entries=signals.crossover(fast, slow),
-    exits=signals.crossunder(fast, slow),
-)
-result = backtest.run_backtest(positions, df, cost=0.0005)     # 5. costed, lagged
-print(result.summary())
+# After RSI first dropped below 30, what did the next 5 and 20 days look like?
+oversold = (rsi < 30).where(rsi.notna())     # warm-up days are "unknown", not "no"
+research.event_study(oversold, df, horizons=(5, 20), min_spacing=20)
 ```
 
-## What correctness-first means here
+The last line returns one row per horizon, with columns `n`, `p10`, `p50`,
+`p90`, `hit_rate`, `baseline` and a few more. Read it as a base rate: "in the
+`n` earlier cases, the median 20-day return was `p50`; on an ordinary day it was
+`baseline`". It is a description of the past, not a forecast. With a small `n`,
+the range matters more than the median.
 
-- **Point-in-time.** Every value at bar *t* uses only data up to *t*. A test
-  appends future bars and checks that past values never change, so nothing in the
-  pipeline can leak the future into a backtest.
-- **Wilder-correct.** RSI, ATR and ADX use Wilder's smoothing (`α = 1/period`) by
-  default, matching his original definitions and the standard platforms, rather
-  than a plain `span` EMA. The legacy variants are still available with
-  `wilder=False`.
-- **Source-agnostic.** Indicators read a normalized OHLCV frame, so the yfinance
-  MultiIndex-columns quirk and casing differences are fixed once in the data
-  layer instead of being worked around in every indicator.
-- **Tested.** Behavioral and bounds tests, an OBV reference cross-check, and
-  every non-trivial indicator cross-checked against an independent implementation
-  written straight from the published formula. CI runs on Python 3.10-3.12.
+## Conventions
 
-> Two illustrated notebook sets:
-> **[Indicator reference](examples/indicators/)** shows what each indicator is, why
-> it exists, and how to read it, with a chart for every one.
-> **[Guide](examples/guide/)** is a function-by-function tour of the whole API.
+- **No look-ahead.** The value on day *t* uses data up to day *t* only. Tests
+  check this by appending future bars and confirming past values do not change.
+- **Warm-up is `NaN`.** A day without enough history has no value. A short
+  series gives `NaN`s, not an error.
+- **Wilder's definitions.** RSI, ATR and ADX use Wilder's smoothing
+  ($\alpha = 1/n$, started from the average of the first $n$ values), as most
+  charting platforms do.
+- **One input format.** `tatk.normalize_ohlcv` turns provider output (yfinance
+  multi-level columns, mixed casing, time zones) into lowercase `open, high, low,
+  close, volume` columns on a sorted date index. It prefers `Close` over
+  `Adj Close` and rejects duplicate dates.
+- **Prices, not yields.** Ratio-based measures assume positive prices. For yields
+  and spreads use differences: `research.forward_return(..., method="diff")`.
 
-## Package layout
+## Layout
 
+| Module | Contents |
+| --- | --- |
+| `tatk` (top level) | the indicators, plus `normalize_ohlcv` |
+| `tatk.data` | `load_yfinance`, `load_csv`, synthetic sample data |
+| `tatk.research` | `event_study`, `forward_return`, information coefficient, CV splits |
+| `tatk.signals` | crossovers, threshold masks, entry/exit to position, multi-timeframe |
+| `tatk.backtest` | a single-asset vectorized backtest and performance metrics |
+| `tatk.portfolio` | simple weighting schemes, a multi-asset backtest, overfitting test (PBO) |
+
+## Examples
+
+- [`examples/indicators/`](examples/indicators/): one notebook per indicator
+  family: definition, purpose, how to read it, with charts.
+- [`examples/guide/`](examples/guide/): a tour of every function, on synthetic
+  data, so it runs offline.
+
+The indicator notebooks and [`examples/showcase.ipynb`](examples/showcase.ipynb)
+are committed with their charts, so they read fine on GitHub. The guide is
+committed without output; run it locally.
+
+## Limits
+
+- Daily bars are the tested case. Intraday data should work but is not checked.
+- The backtests are deliberately simple: positions are lagged one bar and costs
+  are charged on turnover, but there is no order model, no position sizing, and
+  the portfolio version ignores weight drift between rebalances.
+- `ic_decay` t-statistics assume independent observations. With overlapping
+  forward returns they overstate confidence. `event_study` corrects for overlap;
+  the IC functions do not yet.
+
+## Development
+
+```bash
+pip install -e ".[data,viz,dev]"
+pytest
+ruff check src tests
 ```
-src/tatk/
-├── core/          # validation + smoothing primitives (Wilder EMA, true range, safe divide)
-├── data/          # provider abstraction (yfinance, CSV) → normalized OHLCV
-├── indicators/    # trend / momentum / volatility / volume
-├── research/      # forward returns, Information Coefficient, event study, purged CV
-├── backtest/      # vectorized engine + metrics (Sharpe/drawdown/PSR/DSR)
-├── signals/       # crossovers, regime, divergence, positions, multi-timeframe, universe
-└── portfolio/     # weight construction, multi-asset backtest, PBO (CSCV)
-tests/             # point-in-time, bounds, reference cross-checks, normalization, research, backtest, signals, portfolio
-examples/
-├── indicators/    # illustrated indicator reference (definition, motivation, chart)
-├── guide/         # function-by-function API tour (00 overview → 06 portfolio)
-├── quickstart.py  # minimal plotted example
-└── showcase.py    # one script exercising every layer
-```
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed between versions.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,9 +1,6 @@
 """Quickstart: load data, compute a few indicators, plot.
 
 Run: python examples/quickstart.py  (requires: pip install tatk[data,viz])
-
-The original per-indicator notebooks still live in this repo as reference; this
-script shows the packaged API they migrated into.
 """
 
 from __future__ import annotations
